@@ -96,6 +96,7 @@
         android:layout_alignParentBottom="true"
         android:gravity="bottom"
         android:orientation="vertical"
+        android:background="@drawable/glass_surface"
         android:paddingLeft="@dimen/medium_margin"
         android:paddingTop="@dimen/small_margin"
         android:paddingRight="@dimen/medium_margin"
