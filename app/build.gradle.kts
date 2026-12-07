@@ -195,6 +195,7 @@ dependencies {
     implementation(libs.avif.integration)
     implementation(libs.jxl.integration)
     implementation(libs.okio)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     implementation(libs.picasso) {
         exclude(group = "com.squareup.okhttp3", module = "okhttp")
     }
