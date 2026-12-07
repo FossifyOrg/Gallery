@@ -176,6 +176,7 @@ class EditActivity : BaseCropActivity() {
                 R.id.save_as -> startSaveFlow(overwrite = false)
                 R.id.overwrite_original -> startSaveFlow(overwrite = true)
                 R.id.edit -> editWith()
+                R.id.ai_enhance -> openAiEnhancer()
                 R.id.share -> shareImage()
                 else -> return@setOnMenuItemClickListener false
             }
@@ -994,6 +995,14 @@ class EditActivity : BaseCropActivity() {
                 try { out?.close() } catch (_: Exception) {}
             }
         }
+    }
+
+    private fun openAiEnhancer() {
+        val imageUri = uri ?: return
+        startActivity(Intent(this, AiEnhanceActivity::class.java).apply {
+            data = imageUri
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
     }
 
     private fun editWith() {
