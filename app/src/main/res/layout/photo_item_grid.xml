@@ -64,7 +64,7 @@
             android:id="@+id/medium_name"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/gradient_background"
+            android:background="@drawable/glass_surface"
             android:ellipsize="end"
             android:gravity="bottom"
             android:maxLines="3"
