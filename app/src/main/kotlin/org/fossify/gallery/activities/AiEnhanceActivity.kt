@@ -242,7 +242,7 @@ class AiEnhanceActivity : AppCompatActivity() {
                     tensorData.rewind()
                     OnnxTensor.createTensor(env, tensorData, longArrayOf(1, 3, h.toLong(), w.toLong())).use { tensor ->
                         session.run(mapOf(inputName to tensor)).use { result ->
-                            val outTensor = result[0] as OnnxTensor
+                            val outTensor = result[0].value as OnnxTensor
                             val out = outTensor.floatBuffer
                             val outW = w * scale
                             val outPlane = outW * h * scale
