@@ -17,6 +17,11 @@
         android:title="@string/edit_with"
         app:showAsAction="never" />
     <item
+        android:id="@+id/ai_enhance"
+        android:icon="@drawable/ic_photo_filter_vector"
+        android:title="@string/ai_enhance"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/share"
         android:icon="@drawable/ic_share_vector"
         android:title="@string/share"
