@@ -41,6 +41,8 @@
         android:name="android.hardware.faketouch"
         android:required="false" />
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name="org.fossify.gallery.App"
         android:allowBackup="true"
@@ -229,6 +231,8 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".activities.AiEnhanceActivity" android:exported="false" />
 
         <activity
             android:name="org.fossify.gallery.activities.EditActivity"
