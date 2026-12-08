@@ -914,6 +914,8 @@ class VideoFragment : ViewPagerFragment(), TextureView.SurfaceTextureListener,
         }
 
         mCurrTime = mExoPlayer!!.duration
+        // The video reached its end, so the position saved at an earlier pause is stale.
+        mConfig.removeLastVideoPosition(mMedium.path)
         if (listener?.videoEnded() == false && mConfig.loopVideos) {
             playVideo()
         } else {
