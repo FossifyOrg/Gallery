@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- Fixed mirrored photos (e.g. selfies) flipping upside down after opening ([#107])
 
 ## [1.14.3] - 2026-11-18
 ### Changed
@@ -282,6 +284,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [#29]: https://github.com/FossifyOrg/Gallery/issues/29
 [#62]: https://github.com/FossifyOrg/Gallery/issues/62
+[#107]: https://github.com/FossifyOrg/Gallery/issues/107
 [#128]: https://github.com/FossifyOrg/Gallery/issues/128
 [#166]: https://github.com/FossifyOrg/Gallery/issues/166
 [#199]: https://github.com/FossifyOrg/Gallery/issues/199

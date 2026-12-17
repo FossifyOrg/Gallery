@@ -24,6 +24,8 @@ import androidx.core.graphics.drawable.toBitmapOrNull
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat.Type
 import androidx.core.view.updateLayoutParams
+import androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL
+import androidx.exifinterface.media.ExifInterface.ORIENTATION_FLIP_VERTICAL
 import androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180
 import androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270
 import androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90
@@ -395,20 +397,33 @@ class PhotoFragment : ViewPagerFragment() {
         }
     }
 
+    /**
+     * Every EXIF orientation is expressed as an optional horizontal flip followed by a clockwise rotation,
+     * see [isMirroredOrientation] for the flip and this function for the rotation.
+     */
     private fun degreesForRotation(orientation: Int) = when (orientation) {
         ORIENTATION_ROTATE_270, ORIENTATION_TRANSPOSE -> 270
-        ORIENTATION_ROTATE_180 -> 180
+        ORIENTATION_ROTATE_180, ORIENTATION_FLIP_VERTICAL -> 180
         ORIENTATION_ROTATE_90, ORIENTATION_TRANSVERSE -> 90
         else -> 0
     }
 
+    private fun isMirroredOrientation(orientation: Int) = when (orientation) {
+        ORIENTATION_FLIP_HORIZONTAL, ORIENTATION_FLIP_VERTICAL, ORIENTATION_TRANSPOSE, ORIENTATION_TRANSVERSE -> true
+        else -> false
+    }
+
     private fun rotateViaMatrix(original: Bitmap, orientation: Int): Bitmap {
         val degrees = degreesForRotation(orientation).toFloat()
-        return if (degrees == 0f) {
+        val mirrored = isMirroredOrientation(orientation)
+        return if (degrees == 0f && !mirrored) {
             original
         } else {
             val matrix = Matrix()
-            matrix.setRotate(degrees)
+            if (mirrored) {
+                matrix.setScale(-1f, 1f)
+            }
+            matrix.postRotate(degrees)
             Bitmap.createBitmap(original, 0, 0, original.width, original.height, matrix, true)
         }
     }
@@ -740,6 +755,7 @@ class PhotoFragment : ViewPagerFragment() {
 
     private fun addZoomableView() {
         val rotation = degreesForRotation(mImageOrientation)
+        val flipHorizontally = isMirroredOrientation(mImageOrientation)
         mIsSubsamplingVisible = true
         val config = requireContext().config
         val showHighestQuality = config.showHighestQuality
@@ -750,7 +766,7 @@ class PhotoFragment : ViewPagerFragment() {
         }
 
         val regionDecoder = object : DecoderFactory<ImageRegionDecoder> {
-            override fun make() = PicassoRegionDecoder(showHighestQuality, mScreenWidth, mScreenHeight, minTileDpi)
+            override fun make() = PicassoRegionDecoder(showHighestQuality, mScreenWidth, mScreenHeight, minTileDpi, flipHorizontally)
         }
 
         var newOrientation = (rotation + mCurrentRotationDegrees) % 360
@@ -781,8 +797,8 @@ class PhotoFragment : ViewPagerFragment() {
                         }
                     )
 
-                    val useWidth = if (mImageOrientation == ORIENTATION_ROTATE_90 || mImageOrientation == ORIENTATION_ROTATE_270) sHeight else sWidth
-                    val useHeight = if (mImageOrientation == ORIENTATION_ROTATE_90 || mImageOrientation == ORIENTATION_ROTATE_270) sWidth else sHeight
+                    val useWidth = if (rotation == 90 || rotation == 270) sHeight else sWidth
+                    val useHeight = if (rotation == 90 || rotation == 270) sWidth else sHeight
                     doubleTapZoomScale = getDoubleTapZoomScale(useWidth, useHeight)
                 }
 

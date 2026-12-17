@@ -9,7 +9,12 @@ class PicassoRegionDecoder(
     val showHighestQuality: Boolean,
     val screenWidth: Int,
     val screenHeight: Int,
-    val minTileDpi: Int
+    val minTileDpi: Int,
+    /**
+     * Mirrored EXIF orientations (2, 4, 5, 7) are shown as a horizontal flip followed by a rotation.
+     * The view only handles the rotation, so the flip has to happen here.
+     */
+    val flipHorizontally: Boolean = false
 ) : ImageRegionDecoder {
     private var decoder: BitmapRegionDecoder? = null
     private val decoderLock = Any()
@@ -35,8 +40,26 @@ class PicassoRegionDecoder(
             val options = BitmapFactory.Options()
             options.inSampleSize = newSampleSize
             options.inPreferredConfig = Bitmap.Config.ARGB_8888
-            val bitmap = decoder!!.decodeRegion(rect, options)
-            return bitmap ?: throw RuntimeException("Region decoder returned null bitmap - image format may not be supported")
+            val sourceRect = if (flipHorizontally) {
+                val width = decoder!!.width
+                Rect(width - rect.right, rect.top, width - rect.left, rect.bottom)
+            } else {
+                rect
+            }
+
+            val bitmap = decoder!!.decodeRegion(sourceRect, options)
+                ?: throw RuntimeException("Region decoder returned null bitmap - image format may not be supported")
+
+            return if (flipHorizontally) {
+                val matrix = Matrix().apply { setScale(-1f, 1f) }
+                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, false).also {
+                    if (it !== bitmap) {
+                        bitmap.recycle()
+                    }
+                }
+            } else {
+                bitmap
+            }
         }
     }
 
