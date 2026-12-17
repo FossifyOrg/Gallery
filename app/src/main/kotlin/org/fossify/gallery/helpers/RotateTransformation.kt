@@ -7,7 +7,17 @@ import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
 import java.security.MessageDigest
 
 class RotateTransformation(var degrees: Int) : BitmapTransformation() {
-    override fun updateDiskCacheKey(messageDigest: MessageDigest) {}
+    companion object {
+        private const val ID = "org.fossify.gallery.helpers.RotateTransformation"
+    }
+
+    override fun updateDiskCacheKey(messageDigest: MessageDigest) {
+        messageDigest.update("$ID$degrees".toByteArray(CHARSET))
+    }
+
+    override fun equals(other: Any?) = other is RotateTransformation && other.degrees == degrees
+
+    override fun hashCode() = ID.hashCode() * 31 + degrees
 
     override fun transform(pool: BitmapPool, toTransform: Bitmap, outWidth: Int, outHeight: Int): Bitmap {
         val matrix = Matrix()
