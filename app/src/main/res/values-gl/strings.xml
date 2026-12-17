@@ -171,7 +171,7 @@
     <string name="show_recycle_bin_last">Mostrar a Papeleira no derradeiro posto da pantalla principal</string>
     <string name="allow_down_gesture">Permitir pechar a visualización en pantalla completa deslizando cara abaixo</string>
     <string name="allow_one_to_one_zoom">Permitir ampliar a 1:1 con dous toques</string>
-    <string name="open_videos_on_separate_screen">Abrir sempre os vídeos nunha pantalla diferente con novos xestos horizontais</string>
+    <string name="open_videos_on_separate_screen">Abrir os vídeos nunha pantalla diferente con xestos horizontais</string>
     <string name="show_notch">Mostrar unha marca se a houbese</string>
     <string name="allow_rotating_gestures">Permitir rotar unha imaxe con xestos</string>
     <string name="file_loading_priority">Prioridade de carga de ficheiro</string>
@@ -237,7 +237,7 @@
     <string name="faq_14_title">Teño un ficheiro ou cartafol oculto. Como podo velo?</string>
     <string name="faq_14_text">Podes ou ben activar \"Mostrar temporalmente ficheiros ocultos\" no menu principal, ou activar \"Amosar elementos ocultos\" na configuración. Se queres amosalo sempre, pódelo manter premido e seleccionar \"Amosar\". Os cartafoles agóchanse engadindo un ficheiro oculto \".nomedia\" no seu interior; tamén podes borrar ese ficheiro con calquera xestor de ficheiros. Ten en conta que ocultar funciona de xeito recursivo, polo que se agochar un cartafol entón os subcartafoles tamén o estarán. Para mostrar algún dos subcartafoles debes tamén mostrar o cartafol nai.</string>
     <string name="faq_15_title">Por que consume tanto espazo esta aplicación?</string>
-    <string name="faq_15_text">Os ficheiros temporais poden chegar aos 250MB e servir para cargar máis rápido. Se a aplicación está a a consumir máis espazo, o máis probable é que teña ficheiros na Papeleira de Reciclaxe.Estes ficheiros contan no tamaño da aplicación.Podes baleirala abríndoa e borrando os ficheiros, ou desde a configuración. Cada ficheiro da Papeleira bórrase automáticamente despois de 30 días.</string>
+    <string name="faq_15_text">Os ficheiros temporais da aplicación poden acadar os 250MB, para cargar máis rápido as imaxes. Se a aplicación está a a consumir máis espazo, o máis probable é que teña ficheiros na papeleira de reciclaxe. Estes ficheiros contan no tamaño da aplicación. Podes baleirala abríndoa e borrando os ficheiros, ou desde a configuración. Cada ficheiro da papeleira bórrase automáticamente despois de 30 días.</string>
     <string name="faq_16_title">Que pasou coa ocultación dos ficheiros e cartafoles e por que xa non podo ver os elementos ocultos?</string>
     <string name="faq_16_text">Desde Android 11 xa non podes agochar ou mostrar cartafoles, non podes ver os agochados nas apps galería debido a restricións do sistema. Terás que usar algún xestor de ficheiros para isto.</string>
     <string name="faq_16_text_extra">Ou tamén podes concederlle acceso a esta galería a Todos os Ficheiros a través da configuración do teu dispositivo, mostrar os elementos ocultos e facer que as operacións cos ficheiros sexan máis fiables en xeral.</string>
@@ -262,4 +262,9 @@
     <string name="keep_screen_on_fullscreen_photos">Manter a pantalla acesa mentras ves fotos a pantalla completa</string>
     <string name="force_landscape_reverse">Forzar modo paisaxe (inverso)</string>
     <string name="overwrite_original">Sobrescribir orixinal</string>
+    <string name="render_ultra_hdr_photos">Amosar as fotos Ultra HDR en HDR</string>
+    <string name="open_in_app_player">Abrir o reprodutor da aplicación</string>
+    <string name="open_system_default_player">Abrir na aplicación de reprodución predeterminada</string>
+    <string name="video_no_sound">Este vídeo non ten audio</string>
+    <string name="on_video_tap">Ao premer no vídeo</string>
 </resources>
