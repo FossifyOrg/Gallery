@@ -85,6 +85,7 @@ import org.fossify.gallery.extensions.getBottomActionsHeight
 import org.fossify.gallery.extensions.sendFakeClick
 import org.fossify.gallery.helpers.ColorModeHelper
 import org.fossify.gallery.helpers.HIGH_TILE_DPI
+import org.fossify.gallery.helpers.HeifGainMapHelper
 import org.fossify.gallery.helpers.LOW_TILE_DPI
 import org.fossify.gallery.helpers.MAX_ZOOM_EQUALITY_TOLERANCE
 import org.fossify.gallery.helpers.MEDIUM
@@ -129,6 +130,7 @@ class PhotoFragment : ViewPagerFragment() {
     private var mCurrentGestureViewZoom = 1f
     private var mInitialZoom = 1f
     private var mHasInitialZoom = false
+    private var mHeicLoadToken = 0
 
     private var mStoredShowExtendedDetails = false
     private var mStoredHideExtendedDetails = false
@@ -314,6 +316,7 @@ class PhotoFragment : ViewPagerFragment() {
             try {
                 if (context != null) {
                     Glide.with(requireContext()).clear(binding.gesturesView)
+                    binding.gesturesView.setImageDrawable(null)
                 }
             } catch (ignored: Exception) {
             }
@@ -491,6 +494,7 @@ class PhotoFragment : ViewPagerFragment() {
         mHasInitialZoom = false
         if (context == null) return
         val path = getFilePathToShow()
+        mHeicLoadToken++
         if (path.isWebP()) {
             val drawable = WebPDrawable.fromFile(path)
             if (drawable.intrinsicWidth == 0) {
@@ -498,8 +502,38 @@ class PhotoFragment : ViewPagerFragment() {
             } else {
                 binding.gesturesView.setImageDrawable(drawable)
             }
+        } else if (HeifGainMapHelper.shouldCheckHeifHdr(requireContext(), path, mMedium.isHeic())) {
+            loadHeicWithHdr(path, addZoomableView, mHeicLoadToken)
         } else {
             loadWithGlide(path, addZoomableView)
+        }
+    }
+
+    @SuppressLint("NewApi")
+    private fun loadHeicWithHdr(path: String, addZoomableView: Boolean, token: Int) {
+        val appContext = requireContext().applicationContext
+        val rotationDegrees = mCurrentRotationDegrees
+        ensureBackgroundThread {
+            val hdrBitmap = HeifGainMapHelper.decodeHeifWithGainmap(appContext, path, rotationDegrees)
+            activity?.runOnUiThread {
+                if (!canApplyHeicResult(token)) {
+                    hdrBitmap?.recycle()
+                    return@runOnUiThread
+                }
+                if (hdrBitmap != null) {
+                    try {
+                        Glide.with(requireContext()).clear(binding.gesturesView)
+                    } catch (ignored: Exception) {
+                    }
+                    mLoadZoomableViewHandler.removeCallbacksAndMessages(null)
+                    hideZoomableView()
+                    binding.gesturesView.setImageBitmap(hdrBitmap)
+                    applyProperColorMode(binding.gesturesView.drawable)
+                    binding.gesturesView.controller.settings.isZoomEnabled = true
+                } else {
+                    loadWithGlide(path, addZoomableView)
+                }
+            }
         }
     }
 
@@ -541,8 +575,10 @@ class PhotoFragment : ViewPagerFragment() {
                 ): Boolean {
                     applyProperColorMode(resource)
                     val allowZoomingImages = context?.config?.allowZoomingImages ?: true
-                    binding.gesturesView.controller.settings.isZoomEnabled = mMedium.isRaw() || mCurrentRotationDegrees != 0 || allowZoomingImages == false
-                    if (mIsFragmentVisible && addZoomableView) {
+                    val isHdr = isHdrGainmapDrawable(resource)
+                    binding.gesturesView.controller.settings.isZoomEnabled =
+                        mMedium.isRaw() || mCurrentRotationDegrees != 0 || allowZoomingImages == false || isHdr
+                    if (mIsFragmentVisible && addZoomableView && !isHdr) {
                         scheduleZoomableView()
                     }
                     return false
@@ -732,10 +768,31 @@ class PhotoFragment : ViewPagerFragment() {
     private fun scheduleZoomableView() {
         mLoadZoomableViewHandler.removeCallbacksAndMessages(null)
         mLoadZoomableViewHandler.postDelayed({
-            if (mIsFragmentVisible && context?.config?.allowZoomingImages == true && (mMedium.isImage() || mMedium.isPortrait()) && !mIsSubsamplingVisible) {
+            if (shouldAddZoomableViewNow()) {
                 addZoomableView()
             }
         }, ZOOMABLE_VIEW_LOAD_DELAY)
+    }
+
+    private fun canApplyHeicResult(token: Int): Boolean {
+        val attached = isAdded && view != null && context != null
+        return attached && token == mHeicLoadToken
+    }
+
+    private fun shouldAddZoomableViewNow(): Boolean {
+        val zoomAllowed = mIsFragmentVisible && context?.config?.allowZoomingImages == true
+        val supportedMedia = mMedium.isImage() || mMedium.isPortrait()
+        return zoomAllowed && supportedMedia && !mIsSubsamplingVisible && !isUsingHdrGainmap()
+    }
+
+    private fun isUsingHdrGainmap(): Boolean = isHdrGainmapDrawable(binding.gesturesView.drawable)
+
+    private fun isHdrGainmapDrawable(resource: Drawable?): Boolean {
+        if (!ColorModeHelper.isGainmapSupported() || context?.config?.ultraHdrRendering == false || resource == null) {
+            return false
+        }
+        val bitmap = (resource as? BitmapDrawable)?.bitmap ?: resource.toBitmapOrNull()
+        return ColorModeHelper.hasHdrContent(bitmap)
     }
 
     private fun addZoomableView() {
