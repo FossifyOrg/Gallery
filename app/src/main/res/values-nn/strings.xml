@@ -19,4 +19,11 @@
     <string name="force_landscape_reverse">Tvinga landskapsmodus (vrengd)</string>
     <string name="fix_date_taken">Retta dato på opptak</string>
     <string name="fixing">Rettar…</string>
+    <string name="excluded">(utelatne)</string>
+    <string name="images">Bilete</string>
+    <string name="portraits">Portrett</string>
+    <string name="filter_media">Sil ut media</string>
+    <string name="by_folder">Mappe</string>
+    <string name="add_folder">Legg til mappe</string>
+    <string name="full_storage_permission_required">Fossify Galleri treng fullstendig tilgjenge for å syna alle bilete og videoar. Gå til Innstillingar &gt; Løyve &gt; Bilete og videoar &gt; Tillat alle.</string>
 </resources>
