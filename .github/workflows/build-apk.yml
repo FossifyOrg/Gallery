@@ -58,9 +58,11 @@ jobs:
               private fun confirmSelection() {''')
 
           edit(a, "override fun onActionModeCreated() {}", '''override fun onActionModeCreated() {
+                  org.fossify.gallery.helpers.BottomBar.setVisible(activity, false)
                   notifyDataSetChanged()
               }''')
           edit(a, "override fun onActionModeDestroyed() {}", '''override fun onActionModeDestroyed() {
+                  org.fossify.gallery.helpers.BottomBar.setVisible(activity, true)
                   notifyDataSetChanged()
               }''')
           edit(a, "            mediumCheck.beVisibleIf(isSelected)\n", '''            (mediaItemHolder as? android.widget.RelativeLayout)?.let { holder ->
@@ -110,6 +112,8 @@ jobs:
                               setStroke((2 * root.resources.displayMetrics.density).toInt(), android.graphics.Color.WHITE)
                           }
                           mediumCheck.applyColorFilter(android.graphics.Color.WHITE)''')
+
+          edit("kotlin/org/fossify/gallery/helpers/Config.kt", "get() = prefs.getInt(THUMBNAIL_SPACING, 1)", "get() = 5")
 
           (root / "kotlin/org/fossify/gallery/adapters/SelectionPreview.kt").write_text('''package org.fossify.gallery.adapters
 
@@ -249,6 +253,223 @@ jobs:
               }
           }
           ''')
+
+          # --- Bottom bar ---
+          pkg = root / "kotlin/org/fossify/gallery"
+          icons = {
+              "bar_photos": "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5C3.9,3 3,3.9 3,5v14c0,1.1 0.9,2 2,2h14C20.1,21 21,20.1 21,19zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5L8.5,13.5z",
+              "bar_folders": "M10,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8L10,4z",
+              "bar_videos": "M8,5v14l11,-7z",
+              "bar_favorites": "M12,21.35l-1.45,-1.32C5.4,15.36 2,12.28 2,8.5 2,5.42 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.09C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.42 22,8.5c0,3.78 -3.4,6.86 -8.55,11.54L12,21.35z",
+              "bar_trash": "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6V19zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z",
+              "bar_search": "M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z",
+          }
+          for name, data in icons.items():
+              (root / f"res/drawable/{name}.xml").write_text(
+                  '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" '
+                  'android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">'
+                  f'<path android:fillColor="#FFFFFFFF" android:pathData="{data}"/></vector>')
+
+          (pkg / "helpers/BottomBar.kt").write_text(r'''package org.fossify.gallery.helpers
+
+          import android.app.Activity
+          import android.app.AlertDialog
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.drawable.GradientDrawable
+          import android.graphics.Color
+          import android.view.Gravity
+          import android.view.View
+          import android.view.ViewGroup
+          import android.widget.ImageView
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import androidx.coordinatorlayout.widget.CoordinatorLayout
+          import org.fossify.commons.helpers.FAVORITES
+          import org.fossify.gallery.R
+          import org.fossify.gallery.activities.MainActivity
+          import org.fossify.gallery.activities.MediaActivity
+          import org.fossify.gallery.activities.SearchActivity
+          import org.fossify.gallery.extensions.config
+
+          object BottomBar {
+              const val VIDEOS_ONLY = "bar_videos_only"
+              private const val TAG = "bottomBar"
+
+              private class Tab(val id: String, val label: String, val icon: Int)
+
+              private val tabs = listOf(
+                  Tab("photos", "Photos", R.drawable.bar_photos),
+                  Tab("folders", "Collections", R.drawable.bar_folders),
+                  Tab("videos", "Vid\u00e9os", R.drawable.bar_videos),
+                  Tab("favorites", "Favoris", R.drawable.bar_favorites),
+                  Tab("trash", "Corbeille", R.drawable.bar_trash),
+                  Tab("search", "Recherche", R.drawable.bar_search)
+              )
+
+              fun setVisible(activity: Activity, visible: Boolean) {
+                  activity.window.decorView.findViewWithTag<View>(TAG)?.visibility = if (visible) View.VISIBLE else View.GONE
+              }
+
+              fun attach(activity: Activity, root: ViewGroup, list: ViewGroup, current: String) {
+                  val space = dp(activity, 88)
+                  list.setPadding(list.paddingLeft, list.paddingTop, list.paddingRight, list.paddingBottom + space)
+                  list.clipToPadding = false
+                  build(activity, root, current)
+              }
+
+              private fun dp(context: Context, value: Int) = (value * context.resources.displayMetrics.density).toInt()
+
+              private fun prefs(context: Context) = context.getSharedPreferences("bottom_bar", Context.MODE_PRIVATE)
+
+              private fun round(context: Context, color: Int) = GradientDrawable().apply {
+                  cornerRadius = dp(context, 32).toFloat()
+                  setColor(color)
+              }
+
+              private fun build(activity: Activity, root: ViewGroup, current: String) {
+                  root.findViewWithTag<View>(TAG)?.let { root.removeView(it) }
+                  val shown = tabs.filter { prefs(activity).getBoolean(it.id, true) }
+                  val dark = Color.rgb(8, 30, 52)
+
+                  val bar = LinearLayout(activity).apply {
+                      tag = TAG
+                      gravity = Gravity.CENTER
+                      elevation = dp(activity, 8).toFloat()
+                  }
+                  val pill = LinearLayout(activity).apply {
+                      gravity = Gravity.CENTER_VERTICAL
+                      background = round(activity, dark)
+                      setPadding(dp(activity, 6), dp(activity, 6), dp(activity, 6), dp(activity, 6))
+                  }
+
+                  fun item(tab: Tab): LinearLayout {
+                      val active = tab.id == current
+                      return LinearLayout(activity).apply {
+                          gravity = Gravity.CENTER
+                          setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12))
+                          if (active) background = round(activity, Color.rgb(0, 95, 168))
+                          contentDescription = tab.label
+                          addView(ImageView(activity).apply { setImageResource(tab.icon) }, LinearLayout.LayoutParams(dp(activity, 22), dp(activity, 22)))
+                          if (active) {
+                              addView(TextView(activity).apply {
+                                  text = tab.label
+                                  textSize = 14f
+                                  maxLines = 1
+                                  setTextColor(Color.WHITE)
+                                  setPadding(dp(activity, 6), 0, 0, 0)
+                              })
+                          }
+                          setOnClickListener { open(activity, tab.id, current) }
+                          setOnLongClickListener {
+                              settings(activity, root, current)
+                              true
+                          }
+                      }
+                  }
+
+                  shown.filter { it.id != "search" }.forEach { pill.addView(item(it)) }
+                  bar.addView(pill)
+                  shown.firstOrNull { it.id == "search" }?.let {
+                      val search = item(it).apply { background = round(activity, dark) }
+                      search.setPadding(dp(activity, 16), dp(activity, 16), dp(activity, 16), dp(activity, 16))
+                      bar.addView(search, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(activity, 8) })
+                  }
+
+                  val params = CoordinatorLayout.LayoutParams(-2, -2)
+                  params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                  params.bottomMargin = dp(activity, 16)
+                  root.addView(bar, params)
+                  bar.post {
+                      val inset = bar.rootWindowInsets?.systemWindowInsetBottom ?: 0
+                      params.bottomMargin = inset + dp(activity, 16)
+                      bar.layoutParams = params
+                  }
+              }
+
+              private fun open(activity: Activity, id: String, current: String) {
+                  if (id == current) return
+                  if (id == "search") {
+                      activity.startActivity(Intent(activity, SearchActivity::class.java))
+                      return
+                  }
+
+                  activity.config.showAll = id == "photos" || id == "videos"
+                  val intent = if (id == "folders") {
+                      Intent(activity, MainActivity::class.java)
+                  } else {
+                      Intent(activity, MediaActivity::class.java).apply {
+                          val directory = when (id) {
+                              "favorites" -> FAVORITES
+                              "trash" -> RECYCLE_BIN
+                              else -> ""
+                          }
+                          putExtra(DIRECTORY, directory)
+                          putExtra(VIDEOS_ONLY, id == "videos")
+                      }
+                  }
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                  activity.startActivity(intent)
+                  activity.overridePendingTransition(0, 0)
+              }
+
+              private fun settings(activity: Activity, root: ViewGroup, current: String) {
+                  val names = tabs.map { it.label }.toTypedArray()
+                  val checked = tabs.map { prefs(activity).getBoolean(it.id, true) }.toBooleanArray()
+                  AlertDialog.Builder(activity)
+                      .setTitle("Barre du bas")
+                      .setMultiChoiceItems(names, checked) { _, index, value -> checked[index] = value }
+                      .setPositiveButton("OK") { _, _ ->
+                          // Keep a way to reach the photos
+                          if (!checked[0] && !checked[1]) checked[0] = true
+                          val editor = prefs(activity).edit()
+                          tabs.forEachIndexed { index, tab -> editor.putBoolean(tab.id, checked[index]) }
+                          editor.apply()
+                          build(activity, root, current)
+                      }
+                      .setNegativeButton("Annuler", null)
+                      .show()
+              }
+          }
+          ''')
+
+          m = "kotlin/org/fossify/gallery/activities/MediaActivity.kt"
+          edit(m, """        setupEdgeToEdge(
+                      padTopSystem""", """        val isTab = mPath == "" || mPath == FAVORITES || mPath == RECYCLE_BIN
+                  if (isTab && !mIsGetImageIntent && !mIsGetVideoIntent && !mIsGetAnyIntent) {
+                      val current = when {
+                          mPath == FAVORITES -> "favorites"
+                          mPath == RECYCLE_BIN -> "trash"
+                          intent.getBooleanExtra(org.fossify.gallery.helpers.BottomBar.VIDEOS_ONLY, false) -> "videos"
+                          else -> "photos"
+                      }
+                      org.fossify.gallery.helpers.BottomBar.attach(this, binding.root, binding.mediaGrid, current)
+                  }
+
+                  setupEdgeToEdge(
+                      padTopSystem""")
+          edit(m, "private fun gotMedia(media: ArrayList<ThumbnailItem>, isFromCache: Boolean) {", """private fun gotMedia(allMedia: ArrayList<ThumbnailItem>, isFromCache: Boolean) {
+                  val media = if (intent.getBooleanExtra(org.fossify.gallery.helpers.BottomBar.VIDEOS_ONLY, false)) {
+                      val videos = ArrayList(allMedia.filterIsInstance<Medium>().filter { it.isVideo() })
+                      MediaFetcher(applicationContext).groupMedia(videos, mPath)
+                  } else {
+                      allMedia
+                  }
+          """)
+          edit("kotlin/org/fossify/gallery/activities/MainActivity.kt", """        setupEdgeToEdge(
+                      padBottomImeAndSystem = listOf(binding.directoriesGrid)""", """        if (!mIsThirdPartyIntent) {
+                      org.fossify.gallery.helpers.BottomBar.attach(this, binding.root, binding.directoriesGrid, "folders")
+                  }
+
+                  setupEdgeToEdge(
+                      padBottomImeAndSystem = listOf(binding.directoriesGrid)""")
+
+          d = "kotlin/org/fossify/gallery/adapters/DirectoryAdapter.kt"
+          edit(d, "override fun onActionModeCreated() {}", """override fun onActionModeCreated() {
+                  org.fossify.gallery.helpers.BottomBar.setVisible(activity, false)
+              }""")
+          edit(d, "override fun onActionModeDestroyed() {", """override fun onActionModeDestroyed() {
+                  org.fossify.gallery.helpers.BottomBar.setVisible(activity, true)""")
           PYEND
       - run: chmod +x gradlew && ./gradlew assembleFossDebug
       - uses: actions/upload-artifact@v4
