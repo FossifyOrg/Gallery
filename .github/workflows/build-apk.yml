@@ -10,6 +10,133 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore
+      - name: Add preview
+        shell: bash
+        run: |
+          python3 - <<'PYEND'
+          from pathlib import Path
+
+          root = Path("app/src/main")
+
+          def edit(path, old, new):
+              p = root / path
+              s = p.read_text()
+              assert s.count(old) == 1, f"Texte introuvable dans {path}: {old}"
+              p.write_text(s.replace(old, new))
+
+          menu = "res/menu/cab_media.xml"
+          edit(menu, '''    <item
+                  android:id="@+id/cab_delete"''', '''    <item
+                  android:id="@+id/cab_preview"
+                  android:icon="@android:drawable/ic_menu_view"
+                  android:title="Preview"
+                  app:showAsAction="always" />
+              <item
+                  android:id="@+id/cab_delete"''')
+
+          a = "kotlin/org/fossify/gallery/adapters/MediaAdapter.kt"
+          edit(a, "R.id.cab_confirm_selection -> confirmSelection()", '''R.id.cab_preview -> previewSelection()
+                      R.id.cab_confirm_selection -> confirmSelection()''')
+
+          edit(a, "    private fun confirmSelection() {", '''    private fun previewSelection() {
+                  val items = media.filterIsInstance<Medium>()
+                  val checked = selectedKeys.toMutableSet()
+                  val start = items.indexOfFirst { it.path.hashCode() == selectedKeys.lastOrNull() }
+                  SelectionPreview(activity, items, checked, start.coerceAtLeast(0)) {
+                      val before = selectedKeys.toSet()
+                      // Add first, so selection mode does not close in between
+                      (checked - before).forEach { toggleItemSelection(true, getItemKeyPosition(it), true) }
+                      (before - checked).forEach { toggleItemSelection(false, getItemKeyPosition(it), true) }
+                  }.show()
+              }
+
+              private fun confirmSelection() {''')
+
+          (root / "kotlin/org/fossify/gallery/adapters/SelectionPreview.kt").write_text('''package org.fossify.gallery.adapters
+
+          import android.app.Activity
+          import android.app.Dialog
+          import android.graphics.Color
+          import android.view.Gravity
+          import android.view.View
+          import android.view.ViewGroup
+          import android.widget.CheckBox
+          import android.widget.FrameLayout
+          import androidx.viewpager.widget.PagerAdapter
+          import androidx.viewpager.widget.ViewPager
+          import com.alexvasilkov.gestures.views.GestureImageView
+          import com.bumptech.glide.Glide
+          import org.fossify.gallery.models.Medium
+
+          class SelectionPreview(
+              private val activity: Activity,
+              private val items: List<Medium>,
+              private val checked: MutableSet<Int>,
+              private val start: Int,
+              private val onClose: () -> Unit
+          ) {
+              fun show() {
+                  val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                  val pager = ViewPager(activity)
+                  val box = CheckBox(activity).apply {
+                      setTextColor(Color.WHITE)
+                      buttonTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+                      textSize = 20f
+                      setBackgroundColor(0x99000000.toInt())
+                      setPadding(32, 32, 48, 32)
+                  }
+
+                  fun refresh(position: Int) {
+                      box.isChecked = items[position].path.hashCode() in checked
+                      box.text = "${checked.size} selected"
+                  }
+
+                  pager.adapter = object : PagerAdapter() {
+                      override fun getCount() = items.size
+                      override fun isViewFromObject(view: View, obj: Any) = view === obj
+                      override fun instantiateItem(container: ViewGroup, position: Int): Any {
+                          val image = GestureImageView(activity)
+                          image.controller.enableScrollInViewPager(pager)
+                          container.addView(image, ViewGroup.LayoutParams(-1, -1))
+                          Glide.with(activity).load(items[position].path).into(image)
+                          return image
+                      }
+
+                      override fun destroyItem(container: ViewGroup, position: Int, obj: Any) {
+                          container.removeView(obj as View)
+                      }
+                  }
+
+                  pager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
+                      override fun onPageSelected(position: Int) = refresh(position)
+                  })
+
+                  box.setOnClickListener {
+                      val key = items[pager.currentItem].path.hashCode()
+                      if (box.isChecked) checked.add(key) else checked.remove(key)
+                      refresh(pager.currentItem)
+                  }
+
+                  val root = FrameLayout(activity)
+                  root.fitsSystemWindows = true
+                  root.addView(pager, FrameLayout.LayoutParams(-1, -1))
+                  root.addView(box, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                      bottomMargin = 160
+                  })
+
+                  pager.currentItem = start
+                  refresh(start)
+                  dialog.setContentView(root)
+                  dialog.setOnDismissListener { onClose() }
+                  dialog.show()
+              }
+          }
+          ''')
+          PYEND
       - run: chmod +x gradlew && ./gradlew assembleFossDebug
       - uses: actions/upload-artifact@v4
         with:
