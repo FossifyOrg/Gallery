@@ -67,29 +67,49 @@ jobs:
                           var expand = holder.findViewWithTag<android.widget.TextView>("expand")
                           if (expand == null) {
                               val density = holder.resources.displayMetrics.density
-                              val size = (36 * density).toInt()
+                              val size = (44 * density).toInt()
                               expand = android.widget.TextView(holder.context).apply {
                                   tag = "expand"
                                   text = "\\u2922"
-                                  textSize = 20f
+                                  textSize = 30f
+                                  setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
                                   gravity = android.view.Gravity.CENTER
                                   setTextColor(android.graphics.Color.WHITE)
-                                  background = android.graphics.drawable.GradientDrawable().apply {
-                                      shape = android.graphics.drawable.GradientDrawable.OVAL
-                                      setColor(0x99000000.toInt())
-                                  }
                               }
                               holder.addView(expand, android.widget.RelativeLayout.LayoutParams(size, size).apply {
-                                  val margin = (4 * density).toInt()
-                                  setMargins(margin, margin, margin, margin)
+                                  addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
+                                  addRule(android.widget.RelativeLayout.ALIGN_BOTTOM, mediumThumbnail.id)
                               })
                           }
                           expand.beVisibleIf(selectedKeys.isNotEmpty() && !isListViewType)
                           expand.setOnClickListener { previewSelection(medium.path) }
+
+                          var ring = holder.findViewWithTag<android.view.View>("ring")
+                          if (ring == null) {
+                              ring = android.view.View(holder.context).apply {
+                                  tag = "ring"
+                                  background = android.graphics.drawable.GradientDrawable().apply {
+                                      shape = android.graphics.drawable.GradientDrawable.OVAL
+                                      setColor(0x66000000)
+                                      setStroke((2 * holder.resources.displayMetrics.density).toInt(), android.graphics.Color.WHITE)
+                                  }
+                              }
+                              val check = mediumCheck.layoutParams as android.widget.RelativeLayout.LayoutParams
+                              holder.addView(ring, android.widget.RelativeLayout.LayoutParams(check))
+                          }
+                          ring.beVisibleIf(selectedKeys.isNotEmpty() && !isSelected && !isListViewType)
                       }
 
                       mediumCheck.beVisibleIf(isSelected)
           ''')
+
+          edit(a, '''                mediumCheck.background?.applyColorFilter(properPrimaryColor)
+                          mediumCheck.applyColorFilter(contrastColor)''', '''                mediumCheck.background = android.graphics.drawable.GradientDrawable().apply {
+                              shape = android.graphics.drawable.GradientDrawable.OVAL
+                              setColor(0xCC10142A.toInt())
+                              setStroke((2 * root.resources.displayMetrics.density).toInt(), android.graphics.Color.WHITE)
+                          }
+                          mediumCheck.applyColorFilter(android.graphics.Color.WHITE)''')
 
           (root / "kotlin/org/fossify/gallery/adapters/SelectionPreview.kt").write_text('''package org.fossify.gallery.adapters
 
@@ -97,6 +117,12 @@ jobs:
           import android.app.Dialog
           import android.graphics.drawable.GradientDrawable
           import android.graphics.Color
+          import android.graphics.BitmapFactory
+          import android.media.ExifInterface
+          import android.widget.LinearLayout
+          import java.text.SimpleDateFormat
+          import java.util.Date
+          import java.util.Locale
           import android.view.Gravity
           import android.view.View
           import android.view.ViewGroup
@@ -114,49 +140,71 @@ jobs:
               private val start: Int,
               private val onClose: () -> Unit
           ) {
-              private val accent = Color.rgb(61, 139, 253)
-
               private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
-
-              private fun pill(color: Int, border: Int = color) = GradientDrawable().apply {
-                  cornerRadius = dp(32).toFloat()
-                  setColor(color)
-                  setStroke(dp(2), border)
-              }
 
               private fun label(size: Float) = TextView(activity).apply {
                   setTextColor(Color.WHITE)
                   textSize = size
-                  gravity = Gravity.CENTER
+                  setShadowLayer(4f, 0f, 0f, Color.BLACK)
+              }
+
+              private fun details(medium: Medium): String {
+                  val time = if (medium.taken > 0) medium.taken else medium.modified
+                  val date = SimpleDateFormat("d MMM yyyy \u2022 HH:mm", Locale.getDefault()).format(Date(time))
+                  val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                  BitmapFactory.decodeFile(medium.path, options)
+                  if (options.outWidth <= 0) return date
+
+                  val orientation = try {
+                      ExifInterface(medium.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+                  } catch (e: Exception) {
+                      1
+                  }
+                  val turned = orientation in 5..8
+                  val width = if (turned) options.outHeight else options.outWidth
+                  val height = if (turned) options.outWidth else options.outHeight
+                  return "$date      $width \u00d7 $height"
               }
 
               fun show() {
                   val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
                   val pager = ViewPager(activity)
 
-                  val back = label(24f).apply {
-                      text = "\u2190"
-                      background = pill(0x66000000)
-                      setOnClickListener { dialog.dismiss() }
+                  val title = label(16f)
+                  val subtitle = label(16f)
+                  val header = LinearLayout(activity).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(8), dp(12), dp(8), dp(8))
+                      addView(title)
+                      addView(subtitle)
                   }
-                  val counter = label(16f).apply {
-                      background = pill(0x66000000)
-                      setPadding(dp(16), dp(8), dp(16), dp(8))
-                  }
-                  val total = label(14f).apply {
-                      background = pill(accent)
-                      setPadding(dp(14), dp(8), dp(14), dp(8))
-                  }
-                  val button = label(17f).apply {
-                      setPadding(dp(32), dp(14), dp(32), dp(14))
+
+                  val count = label(16f)
+                  val mark = label(14f).apply { gravity = Gravity.CENTER }
+                  val pill = LinearLayout(activity).apply {
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(dp(20), dp(10), dp(16), dp(10))
+                      background = GradientDrawable().apply {
+                          cornerRadius = dp(32).toFloat()
+                          setColor(0xAA000000.toInt())
+                          setStroke(dp(1), 0xFF555555.toInt())
+                      }
+                      addView(count)
+                      addView(mark, LinearLayout.LayoutParams(dp(24), dp(24)))
                   }
 
                   fun refresh(position: Int) {
-                      val selected = items[position].path.hashCode() in checked
-                      counter.text = "${position + 1} / ${items.size}"
-                      total.text = "\u2713 ${checked.size}"
-                      button.text = if (selected) "\u2713  S\u00e9lectionn\u00e9e" else "\u25cb  S\u00e9lectionner"
-                      button.background = if (selected) pill(accent) else pill(0x99000000.toInt(), Color.WHITE)
+                      val medium = items[position]
+                      val selected = medium.path.hashCode() in checked
+                      title.text = "${position + 1}/${items.size} \u2022 ${medium.name.substringBeforeLast('.')}"
+                      subtitle.text = details(medium)
+                      val word = if (checked.size > 1) "\u00e9l\u00e9ments" else "\u00e9l\u00e9ment"
+                      count.text = "${checked.size} $word   \u2022   "
+                      mark.text = if (selected) "\u2713" else ""
+                      mark.background = GradientDrawable().apply {
+                          shape = GradientDrawable.OVAL
+                          setStroke(dp(2), Color.WHITE)
+                      }
                   }
 
                   pager.adapter = object : PagerAdapter() {
@@ -179,24 +227,19 @@ jobs:
                       override fun onPageSelected(position: Int) = refresh(position)
                   })
 
-                  button.setOnClickListener {
+                  pill.setOnClickListener {
                       val key = items[pager.currentItem].path.hashCode()
                       if (!checked.remove(key)) checked.add(key)
                       refresh(pager.currentItem)
                   }
 
-                  fun place(width: Int, height: Int, gravity: Int) =
-                      FrameLayout.LayoutParams(width, height, gravity).apply {
-                          setMargins(dp(16), dp(16), dp(16), dp(32))
-                      }
-
                   val root = FrameLayout(activity)
                   root.fitsSystemWindows = true
                   root.addView(pager, FrameLayout.LayoutParams(-1, -1))
-                  root.addView(back, place(dp(44), dp(44), Gravity.TOP or Gravity.START))
-                  root.addView(counter, place(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-                  root.addView(total, place(-2, -2, Gravity.TOP or Gravity.END))
-                  root.addView(button, place(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                  root.addView(header, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+                  root.addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
+                      setMargins(dp(8), dp(8), dp(8), dp(32))
+                  })
 
                   pager.currentItem = start
                   refresh(start)
