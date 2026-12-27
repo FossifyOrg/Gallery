@@ -33,7 +33,7 @@ jobs:
                   android:id="@+id/cab_delete"''', '''    <item
                   android:id="@+id/cab_preview"
                   android:icon="@android:drawable/ic_menu_view"
-                  android:title="Preview"
+                  android:title="Aperçu"
                   app:showAsAction="always" />
               <item
                   android:id="@+id/cab_delete"''')
@@ -42,10 +42,11 @@ jobs:
           edit(a, "R.id.cab_confirm_selection -> confirmSelection()", '''R.id.cab_preview -> previewSelection()
                       R.id.cab_confirm_selection -> confirmSelection()''')
 
-          edit(a, "    private fun confirmSelection() {", '''    private fun previewSelection() {
+          edit(a, "    private fun confirmSelection() {", '''    private fun previewSelection(startPath: String? = null) {
                   val items = media.filterIsInstance<Medium>()
                   val checked = selectedKeys.toMutableSet()
-                  val start = items.indexOfFirst { it.path.hashCode() == selectedKeys.lastOrNull() }
+                  val startKey = startPath?.hashCode() ?: selectedKeys.lastOrNull()
+                  val start = items.indexOfFirst { it.path.hashCode() == startKey }
                   SelectionPreview(activity, items, checked, start.coerceAtLeast(0)) {
                       val before = selectedKeys.toSet()
                       // Add first, so selection mode does not close in between
@@ -56,15 +57,50 @@ jobs:
 
               private fun confirmSelection() {''')
 
+          edit(a, "override fun onActionModeCreated() {}", '''override fun onActionModeCreated() {
+                  notifyDataSetChanged()
+              }''')
+          edit(a, "override fun onActionModeDestroyed() {}", '''override fun onActionModeDestroyed() {
+                  notifyDataSetChanged()
+              }''')
+          edit(a, "            mediumCheck.beVisibleIf(isSelected)\n", '''            (mediaItemHolder as? android.widget.RelativeLayout)?.let { holder ->
+                          var expand = holder.findViewWithTag<android.widget.TextView>("expand")
+                          if (expand == null) {
+                              val density = holder.resources.displayMetrics.density
+                              val size = (36 * density).toInt()
+                              expand = android.widget.TextView(holder.context).apply {
+                                  tag = "expand"
+                                  text = "\\u2922"
+                                  textSize = 20f
+                                  gravity = android.view.Gravity.CENTER
+                                  setTextColor(android.graphics.Color.WHITE)
+                                  background = android.graphics.drawable.GradientDrawable().apply {
+                                      shape = android.graphics.drawable.GradientDrawable.OVAL
+                                      setColor(0x99000000.toInt())
+                                  }
+                              }
+                              holder.addView(expand, android.widget.RelativeLayout.LayoutParams(size, size).apply {
+                                  val margin = (4 * density).toInt()
+                                  setMargins(margin, margin, margin, margin)
+                              })
+                          }
+                          expand.beVisibleIf(selectedKeys.isNotEmpty() && !isListViewType)
+                          expand.setOnClickListener { previewSelection(medium.path) }
+                      }
+
+                      mediumCheck.beVisibleIf(isSelected)
+          ''')
+
           (root / "kotlin/org/fossify/gallery/adapters/SelectionPreview.kt").write_text('''package org.fossify.gallery.adapters
 
           import android.app.Activity
           import android.app.Dialog
+          import android.graphics.drawable.GradientDrawable
           import android.graphics.Color
           import android.view.Gravity
           import android.view.View
           import android.view.ViewGroup
-          import android.widget.CheckBox
+          import android.widget.TextView
           import android.widget.FrameLayout
           import androidx.viewpager.widget.PagerAdapter
           import androidx.viewpager.widget.ViewPager
@@ -78,20 +114,49 @@ jobs:
               private val start: Int,
               private val onClose: () -> Unit
           ) {
+              private val accent = Color.rgb(61, 139, 253)
+
+              private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
+
+              private fun pill(color: Int, border: Int = color) = GradientDrawable().apply {
+                  cornerRadius = dp(32).toFloat()
+                  setColor(color)
+                  setStroke(dp(2), border)
+              }
+
+              private fun label(size: Float) = TextView(activity).apply {
+                  setTextColor(Color.WHITE)
+                  textSize = size
+                  gravity = Gravity.CENTER
+              }
+
               fun show() {
                   val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
                   val pager = ViewPager(activity)
-                  val box = CheckBox(activity).apply {
-                      setTextColor(Color.WHITE)
-                      buttonTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-                      textSize = 20f
-                      setBackgroundColor(0x99000000.toInt())
-                      setPadding(32, 32, 48, 32)
+
+                  val back = label(24f).apply {
+                      text = "\u2190"
+                      background = pill(0x66000000)
+                      setOnClickListener { dialog.dismiss() }
+                  }
+                  val counter = label(16f).apply {
+                      background = pill(0x66000000)
+                      setPadding(dp(16), dp(8), dp(16), dp(8))
+                  }
+                  val total = label(14f).apply {
+                      background = pill(accent)
+                      setPadding(dp(14), dp(8), dp(14), dp(8))
+                  }
+                  val button = label(17f).apply {
+                      setPadding(dp(32), dp(14), dp(32), dp(14))
                   }
 
                   fun refresh(position: Int) {
-                      box.isChecked = items[position].path.hashCode() in checked
-                      box.text = "${checked.size} selected"
+                      val selected = items[position].path.hashCode() in checked
+                      counter.text = "${position + 1} / ${items.size}"
+                      total.text = "\u2713 ${checked.size}"
+                      button.text = if (selected) "\u2713  S\u00e9lectionn\u00e9e" else "\u25cb  S\u00e9lectionner"
+                      button.background = if (selected) pill(accent) else pill(0x99000000.toInt(), Color.WHITE)
                   }
 
                   pager.adapter = object : PagerAdapter() {
@@ -108,23 +173,30 @@ jobs:
                           container.removeView(obj as View)
                       }
                   }
+                  pager.pageMargin = dp(16)
 
                   pager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
                       override fun onPageSelected(position: Int) = refresh(position)
                   })
 
-                  box.setOnClickListener {
+                  button.setOnClickListener {
                       val key = items[pager.currentItem].path.hashCode()
-                      if (box.isChecked) checked.add(key) else checked.remove(key)
+                      if (!checked.remove(key)) checked.add(key)
                       refresh(pager.currentItem)
                   }
+
+                  fun place(width: Int, height: Int, gravity: Int) =
+                      FrameLayout.LayoutParams(width, height, gravity).apply {
+                          setMargins(dp(16), dp(16), dp(16), dp(32))
+                      }
 
                   val root = FrameLayout(activity)
                   root.fitsSystemWindows = true
                   root.addView(pager, FrameLayout.LayoutParams(-1, -1))
-                  root.addView(box, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                      bottomMargin = 160
-                  })
+                  root.addView(back, place(dp(44), dp(44), Gravity.TOP or Gravity.START))
+                  root.addView(counter, place(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+                  root.addView(total, place(-2, -2, Gravity.TOP or Gravity.END))
+                  root.addView(button, place(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
 
                   pager.currentItem = start
                   refresh(start)
