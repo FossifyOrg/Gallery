@@ -68,7 +68,6 @@ jobs:
           import android.widget.FrameLayout
           import androidx.viewpager.widget.PagerAdapter
           import androidx.viewpager.widget.ViewPager
-          import com.alexvasilkov.gestures.views.GestureImageView
           import com.bumptech.glide.Glide
           import org.fossify.gallery.models.Medium
 
@@ -99,8 +98,7 @@ jobs:
                       override fun getCount() = items.size
                       override fun isViewFromObject(view: View, obj: Any) = view === obj
                       override fun instantiateItem(container: ViewGroup, position: Int): Any {
-                          val image = GestureImageView(activity)
-                          image.controller.enableScrollInViewPager(pager)
+                          val image = android.widget.ImageView(activity)
                           container.addView(image, ViewGroup.LayoutParams(-1, -1))
                           Glide.with(activity).load(items[position].path).into(image)
                           return image
