@@ -622,6 +622,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                     mSlideshowMoveBackwards = config.slideshowMoveBackwards
                     mIsSlideshowActive = true
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    checkOrientation()
                     scheduleSwipe()
                 }
             }
@@ -1527,6 +1528,10 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             mPos = position
             updateActionbarTitle()
             refreshMenuItems()
+            if (mIsSlideshowActive) {
+                // slideshow transitions reach SCROLL_STATE_IDLE before the new page is selected, or not at all
+                checkOrientation()
+            }
             scheduleSwipe()
         }
     }
