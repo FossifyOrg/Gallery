@@ -1041,6 +1041,270 @@ jobs:
                           badges.getChildAt(1).beVisibleIf(medium.name.startsWith(".") || medium.path.contains("/."))
                       }
           """)
+
+          # --- Video trim (lossless) ---
+          vector("act_cut", "M9.64,7.64c0.23,-0.5 0.36,-1.05 0.36,-1.64 0,-2.21 -1.79,-4 -4,-4S2,3.79 2,6s1.79,4 4,4c0.59,0 1.14,-0.13 1.64,-0.36L10,12l-2.36,2.36C7.14,14.13 6.59,14 6,14c-2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4c0,-0.59 -0.13,-1.14 -0.36,-1.64L12,14l7,7h3v-1L9.64,7.64zM6,8c-1.1,0 -2,-0.89 -2,-2s0.9,-2 2,-2 2,0.89 2,2 -0.9,2 -2,2zM6,20c-1.1,0 -2,-0.89 -2,-2s0.9,-2 2,-2 2,0.89 2,2 -0.9,2 -2,2zM12,12.5c-0.28,0 -0.5,-0.22 -0.5,-0.5s0.22,-0.5 0.5,-0.5 0.5,0.22 0.5,0.5 -0.22,0.5 -0.5,0.5zM19,3l-6,6 2,2 7,-7V3z")
+
+          (pkg / "helpers/TrimDialog.kt").write_text(r'''package org.fossify.gallery.helpers
+
+          import android.app.Activity
+          import android.app.Dialog
+          import android.graphics.Color
+          import android.media.MediaCodec
+          import android.media.MediaExtractor
+          import android.media.MediaFormat
+          import android.media.MediaMetadataRetriever
+          import android.media.MediaMuxer
+          import android.media.MediaScannerConnection
+          import android.view.Gravity
+          import android.widget.Button
+          import android.widget.FrameLayout
+          import android.widget.LinearLayout
+          import android.widget.SeekBar
+          import android.widget.TextView
+          import android.widget.Toast
+          import android.widget.VideoView
+          import java.io.File
+          import java.nio.ByteBuffer
+          import java.util.Locale
+
+          class TrimDialog(private val activity: Activity, private val path: String, private val onSaved: () -> Unit) {
+              private var duration = 0
+              private var startMs = 0
+              private var endMs = 0
+
+              private fun time(ms: Int) = String.format(Locale.US, "%d:%02d.%d", ms / 60000, ms / 1000 % 60, ms % 1000 / 100)
+
+              fun show() {
+                  val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                  val video = VideoView(activity)
+                  val info = TextView(activity).apply {
+                      setTextColor(Color.WHITE)
+                      textSize = 16f
+                      gravity = Gravity.CENTER
+                  }
+                  val startBar = SeekBar(activity)
+                  val endBar = SeekBar(activity)
+                  val play = Button(activity).apply { text = "\u25b6 Aper\u00e7u" }
+                  val save = Button(activity).apply { text = "Enregistrer une copie" }
+
+                  fun refresh() {
+                      info.text = "D\u00e9but ${time(startMs)}   Fin ${time(endMs)}   Dur\u00e9e ${time(endMs - startMs)}"
+                  }
+
+                  // Stops the preview at the chosen end
+                  val watch = object : Runnable {
+                      override fun run() {
+                          if (!video.isPlaying) return
+                          if (video.currentPosition >= endMs) video.pause() else video.postDelayed(this, 50)
+                      }
+                  }
+
+                  fun listener(isStart: Boolean) = object : SeekBar.OnSeekBarChangeListener {
+                      override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                          if (!fromUser) return
+                          video.pause()
+                          if (isStart) {
+                              startMs = value.coerceAtMost((endMs - 500).coerceAtLeast(0))
+                              bar.progress = startMs
+                              video.seekTo(startMs)
+                          } else {
+                              endMs = value.coerceAtLeast((startMs + 500).coerceAtMost(duration))
+                              bar.progress = endMs
+                              video.seekTo(endMs)
+                          }
+                          refresh()
+                      }
+
+                      override fun onStartTrackingTouch(bar: SeekBar) {}
+
+                      override fun onStopTrackingTouch(bar: SeekBar) {}
+                  }
+
+                  video.setOnPreparedListener {
+                      duration = video.duration
+                      endMs = duration
+                      startBar.max = duration
+                      endBar.max = duration
+                      endBar.progress = duration
+                      video.seekTo(1)
+                      refresh()
+                  }
+                  video.setVideoPath(path)
+                  startBar.setOnSeekBarChangeListener(listener(true))
+                  endBar.setOnSeekBarChangeListener(listener(false))
+
+                  play.setOnClickListener {
+                      video.removeCallbacks(watch)
+                      video.seekTo(startMs)
+                      video.start()
+                      video.post(watch)
+                  }
+
+                  save.setOnClickListener {
+                      if (duration <= 0) return@setOnClickListener
+                      video.pause()
+                      save.isEnabled = false
+                      save.text = "Enregistrement\u2026"
+                      dialog.setCancelable(false)
+                      val from = startMs
+                      val to = endMs
+                      Thread {
+                          val output = freeFile()
+                          val error = try {
+                              trim(output, from * 1000L, to * 1000L)
+                              null
+                          } catch (e: Exception) {
+                              output.delete()
+                              e.toString()
+                          }
+
+                          activity.runOnUiThread {
+                              if (error == null) {
+                                  MediaScannerConnection.scanFile(activity, arrayOf(output.path), null, null)
+                                  Toast.makeText(activity, "Copie enregistr\u00e9e : ${output.name}", Toast.LENGTH_LONG).show()
+                                  dialog.dismiss()
+                                  onSaved()
+                              } else {
+                                  Toast.makeText(activity, "\u00c9chec : $error", Toast.LENGTH_LONG).show()
+                                  save.isEnabled = true
+                                  save.text = "Enregistrer une copie"
+                                  dialog.setCancelable(true)
+                              }
+                          }
+                      }.start()
+                  }
+
+                  val root = LinearLayout(activity).apply {
+                      orientation = LinearLayout.VERTICAL
+                      fitsSystemWindows = true
+                      setPadding(24, 24, 24, 48)
+                  }
+                  val holder = FrameLayout(activity)
+                  holder.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+                  root.addView(holder, LinearLayout.LayoutParams(-1, 0, 1f))
+                  root.addView(info)
+                  root.addView(TextView(activity).apply { text = "D\u00e9but"; setTextColor(Color.WHITE) })
+                  root.addView(startBar)
+                  root.addView(TextView(activity).apply { text = "Fin"; setTextColor(Color.WHITE) })
+                  root.addView(endBar)
+                  root.addView(play)
+                  root.addView(save)
+                  dialog.setContentView(root)
+                  dialog.show()
+              }
+
+              private fun freeFile(): File {
+                  val source = File(path)
+                  var number = 1
+                  var file = File(source.parentFile, "${source.nameWithoutExtension}_coupe.mp4")
+                  while (file.exists()) {
+                      number++
+                      file = File(source.parentFile, "${source.nameWithoutExtension}_coupe$number.mp4")
+                  }
+                  return file
+              }
+
+              // Copies the compressed samples without encoding them again
+              private fun trim(output: File, startUs: Long, endUs: Long) {
+                  val extractor = MediaExtractor()
+                  var muxer: MediaMuxer? = null
+                  try {
+                      extractor.setDataSource(path)
+                      val writer = MediaMuxer(output.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                      muxer = writer
+
+                      val tracks = HashMap<Int, Int>()
+                      var bufferSize = 16 * 1024 * 1024
+                      for (index in 0 until extractor.trackCount) {
+                          val format = extractor.getTrackFormat(index)
+                          val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
+                          if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+                              extractor.selectTrack(index)
+                              tracks[index] = writer.addTrack(format)
+                              if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
+                                  bufferSize = maxOf(bufferSize, format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+                              }
+                          }
+                      }
+
+                      val retriever = MediaMetadataRetriever()
+                      retriever.setDataSource(path)
+                      val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                      retriever.release()
+                      writer.setOrientationHint(rotation?.toIntOrNull() ?: 0)
+
+                      extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                      val base = extractor.sampleTime
+                      val buffer = ByteBuffer.allocate(bufferSize)
+                      val info = MediaCodec.BufferInfo()
+                      val finished = HashSet<Int>()
+                      writer.start()
+
+                      while (finished.size < tracks.size) {
+                          val track = extractor.sampleTrackIndex
+                          if (track < 0) break
+                          val size = extractor.readSampleData(buffer, 0)
+                          if (size < 0) break
+
+                          val time = extractor.sampleTime
+                          if (time > endUs) {
+                              finished.add(track)
+                          } else if (time >= base) {
+                              val flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                              info.set(0, size, time - base, flags)
+                              writer.writeSampleData(tracks.getValue(track), buffer, info)
+                          }
+                          extractor.advance()
+                      }
+                      writer.stop()
+                  } finally {
+                      extractor.release()
+                      muxer?.release()
+                  }
+              }
+          }
+          ''')
+
+          edit("res/menu/cab_media.xml", '''    <item
+                  android:id="@+id/cab_delete"''', '''    <item
+                  android:id="@+id/cab_cut"
+                  android:icon="@drawable/act_cut"
+                  android:title="Découper"
+                  app:showAsAction="always" />
+              <item
+                  android:id="@+id/cab_delete"''')
+          edit(a, "R.id.cab_confirm_selection -> confirmSelection()", '''R.id.cab_cut -> getSelectedItems().firstOrNull()?.let { cutVideo(it.path) }
+                      R.id.cab_confirm_selection -> confirmSelection()''')
+          edit(a, "        org.fossify.gallery.helpers.Extras.styleTopMenu(activity, menu)\n", """        org.fossify.gallery.helpers.Extras.styleTopMenu(activity, menu)
+                  menu.findItem(R.id.cab_cut)?.isVisible =
+                      getSelectedItems().let { it.size == 1 && it[0].isVideo() && !it[0].getIsInRecycleBin() }
+          """)
+          edit(a, "    private fun runPreviewAction(action: String, targets: Set<Int>) {\n", """    private fun cutVideo(videoPath: String) {
+                  org.fossify.gallery.helpers.TrimDialog(activity, videoPath) {
+                      finishActMode()
+                      listener?.refreshItems()
+                  }.show()
+              }
+
+              private fun runPreviewAction(action: String, targets: Set<Int>) {
+                  if (action == "cut") {
+                      media.filterIsInstance<Medium>().firstOrNull { it.path.hashCode() in targets }?.let { cutVideo(it.path) }
+                      return
+                  }
+          """)
+
+          view = "kotlin/org/fossify/gallery/adapters/SelectionPreview.kt"
+          edit(view, "val targets = if (checked.isEmpty())", 'val targets = if (action == "cut" || checked.isEmpty())')
+          edit(view, "        menu.visibility = if (menu.childCount == 0) View.GONE else View.VISIBLE", """        if (medium.isVideo() && !medium.getIsInRecycleBin()) {
+                      menu.addView(ImageView(activity).apply {
+                          setImageResource(R.drawable.act_cut)
+                          contentDescription = "cut"
+                          setPadding(dp(9), dp(9), dp(9), dp(9))
+                          setOnClickListener { run("cut") }
+                      }, 0, LinearLayout.LayoutParams(dp(40), dp(40)))
+                  }
+                  menu.visibility = if (menu.childCount == 0) View.GONE else View.VISIBLE""")
           PYEND
       - run: chmod +x gradlew && ./gradlew assembleFossDebug
       - uses: actions/upload-artifact@v4
