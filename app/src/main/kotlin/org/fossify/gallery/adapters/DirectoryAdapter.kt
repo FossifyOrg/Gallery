@@ -86,6 +86,7 @@ import org.fossify.gallery.extensions.mediaDB
 import org.fossify.gallery.extensions.removeNoMedia
 import org.fossify.gallery.extensions.showRecycleBinEmptyingDialog
 import org.fossify.gallery.extensions.tryCopyMoveFilesTo
+import org.fossify.gallery.extensions.updateFavoritePaths
 import org.fossify.gallery.helpers.DIRECTORY
 import org.fossify.gallery.helpers.FOLDER_MEDIA_CNT_BRACKETS
 import org.fossify.gallery.helpers.FOLDER_MEDIA_CNT_LINE
@@ -611,6 +612,9 @@ class DirectoryAdapter(
             }
 
             config.tempFolderPath = ""
+            if (!isCopyOperation) {
+                activity.updateFavoritePaths(fileDirItems, destinationPath)
+            }
             listener?.refreshItems()
             finishActMode()
         }
