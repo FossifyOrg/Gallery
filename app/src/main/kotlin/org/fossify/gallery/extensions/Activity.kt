@@ -325,6 +325,31 @@ fun BaseSimpleActivity.tryCopyMoveFilesTo(fileDirItems: ArrayList<FileDirItem>, 
     }
 }
 
+/**
+ * Deletes a folder only if it is certain that nothing is in it. Without access to all files, Android lists just the
+ * media files to the app, and the Storage Access Framework reports a folder that can't be read as empty, too.
+ */
+fun BaseSimpleActivity.deleteFolderIfEmpty(path: String, onDeleted: (() -> Unit)? = null) {
+    // File.delete() refuses to delete a folder that has content, even if the app can't see it
+    if (File(path).delete()) {
+        deleteFromMediaStore(path)
+        deleteDBPath(path)
+        onDeleted?.invoke()
+        return
+    }
+
+    // an SD card before Android 11 or a USB drive, this would take everything in the folder along
+    val canSeeAllFiles = !isRPlus() || isExternalStorageManager()
+    if (needsStupidWritePermissions(path) && canSeeAllFiles && File(path).list()?.isEmpty() == true) {
+        val folder = FileDirItem(path, path.getFilenameFromPath(), true)
+        tryDeleteFileDirItem(folder, allowDeleteFolder = true, deleteFromDatabase = true) {
+            if (it) {
+                onDeleted?.invoke()
+            }
+        }
+    }
+}
+
 fun BaseSimpleActivity.tryDeleteFileDirItem(
     fileDirItem: FileDirItem, allowDeleteFolder: Boolean = false, deleteFromDatabase: Boolean,
     callback: ((wasSuccess: Boolean) -> Unit)? = null

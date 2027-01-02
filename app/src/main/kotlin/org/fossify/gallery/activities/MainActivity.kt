@@ -88,6 +88,7 @@ import org.fossify.gallery.dialogs.GrantAllFilesDialog
 import org.fossify.gallery.extensions.addTempFolderIfNeeded
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.createDirectoryFromMedia
+import org.fossify.gallery.extensions.deleteFolderIfEmpty
 import org.fossify.gallery.extensions.directoryDB
 import org.fossify.gallery.extensions.getCachedDirectories
 import org.fossify.gallery.extensions.getCachedMedia
@@ -110,7 +111,6 @@ import org.fossify.gallery.extensions.movePinnedDirectoriesToFront
 import org.fossify.gallery.extensions.openRecycleBin
 import org.fossify.gallery.extensions.removeInvalidDBDirectories
 import org.fossify.gallery.extensions.storeDirectoryItems
-import org.fossify.gallery.extensions.tryDeleteFileDirItem
 import org.fossify.gallery.extensions.updateDBDirectory
 import org.fossify.gallery.extensions.updateWidgets
 import org.fossify.gallery.helpers.DIRECTORY
@@ -550,13 +550,15 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                     && newFolder.getFileCount(true) == 0
                     && newFolder.list()?.isEmpty() == true
                 ) {
-                    toast(
-                        String.format(
-                            getString(org.fossify.commons.R.string.deleting_folder),
-                            config.tempFolderPath
-                        ), Toast.LENGTH_LONG
+                    val message = String.format(
+                        getString(org.fossify.commons.R.string.deleting_folder),
+                        config.tempFolderPath
                     )
-                    tryDeleteFileDirItem(newFolder.toFileDirItem(applicationContext), true, true)
+                    ensureBackgroundThread {
+                        deleteFolderIfEmpty(newFolder.absolutePath) {
+                            toast(message, Toast.LENGTH_LONG)
+                        }
+                    }
                 }
             }
             config.tempFolderPath = ""
@@ -821,14 +823,8 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
                 }
 
                 if (config.deleteEmptyFolders) {
-                    folders.filter {
-                        !it.absolutePath.isDownloadsFolder()
-                                && it.isDirectory
-                                && it.toFileDirItem(this).getProperFileCount(this, true) == 0
-                    }
-                        .forEach {
-                            tryDeleteFileDirItem(it.toFileDirItem(this), true, true)
-                        }
+                    folders.filter { !it.absolutePath.isDownloadsFolder() && it.isDirectory }
+                        .forEach { deleteFolderIfEmpty(it.absolutePath) }
                 }
             }
         }
