@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Fixed permanent loss of files when deleting folders together with the recycle bin ([#1189])
 - Fixed photos deleted after opening them from another app not showing up in the recycle bin ([#1232])
+- Fixed files in the recycle bin being overwritten when another file with the same path is deleted
 
 ## [1.14.3] - 2026-11-18
 ### Changed

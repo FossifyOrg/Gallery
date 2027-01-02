@@ -356,8 +356,10 @@ fun BaseSimpleActivity.movePathsInRecycleBin(paths: ArrayList<String>, callback:
                 if (OTGPath.isNotEmpty() && source.startsWith(OTGPath)) {
                     var inputStream: InputStream? = null
                     var out: OutputStream? = null
+                    val internalFile = getRecycleBinFile(source)
+                    var isCopied = false
                     try {
-                        val destination = "$recycleBinPath/$source"
+                        val destination = internalFile.path
                         val fileDocument = getSomeDocumentFile(source)
                         inputStream = applicationContext.contentResolver.openInputStream(fileDocument?.uri!!)
                         out = getFileOutputStreamSync(destination, source.getMimeType())
@@ -374,7 +376,8 @@ fun BaseSimpleActivity.movePathsInRecycleBin(paths: ArrayList<String>, callback:
                         out?.flush()
 
                         if (fileDocument.getItemSize(true) == copiedSize && getDoesFilePathExist(destination)) {
-                            markMediumAsDeleted(source)
+                            isCopied = true
+                            markMediumAsDeleted(source, internalFile)
                             pathsCnt--
                         }
                     } catch (e: Exception) {
@@ -383,14 +386,17 @@ fun BaseSimpleActivity.movePathsInRecycleBin(paths: ArrayList<String>, callback:
                     } finally {
                         inputStream?.close()
                         out?.close()
+                        if (!isCopied) {
+                            internalFile.delete()
+                        }
                     }
                 } else {
                     val file = File(source)
-                    val internalFile = File(recycleBinPath, source)
+                    val internalFile = getRecycleBinFile(source)
                     val lastModified = file.lastModified()
                     try {
                         if (file.copyRecursively(internalFile, true)) {
-                            markMediumAsDeleted(source)
+                            markMediumAsDeleted(source, internalFile)
                             pathsCnt--
 
                             if (config.keepLastModified && lastModified != 0L) {
@@ -398,6 +404,7 @@ fun BaseSimpleActivity.movePathsInRecycleBin(paths: ArrayList<String>, callback:
                             }
                         }
                     } catch (e: Exception) {
+                        internalFile.delete()
                         showErrorToast(e)
                         return@ensureBackgroundThread
                     }
@@ -407,6 +414,18 @@ fun BaseSimpleActivity.movePathsInRecycleBin(paths: ArrayList<String>, callback:
 
         callback?.invoke(pathsCnt == 0)
     }
+}
+
+// the bin might already show a different file that had the same path
+private fun BaseSimpleActivity.getRecycleBinFile(path: String): File {
+    val file = File(recycleBinPath, path)
+    if (!mediaDB.isInRecycleBin("$RECYCLE_BIN$path")) {
+        return file
+    }
+
+    val digest = File(path).sha256()
+    val isSameFile = digest != null && digest == file.sha256()
+    return if (isSameFile) file else getAlternativeFile(file)
 }
 
 fun BaseSimpleActivity.restoreRecycleBinPath(path: String, callback: () -> Unit) {

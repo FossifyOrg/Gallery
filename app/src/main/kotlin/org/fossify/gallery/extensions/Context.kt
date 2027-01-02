@@ -1100,8 +1100,8 @@ fun Context.getUpdatedDeletedMedia(): ArrayList<Medium> {
     return media
 }
 
-fun Context.markMediumAsDeleted(path: String) {
-    val deletedPath = "$RECYCLE_BIN$path"
+fun Context.markMediumAsDeleted(path: String, internalFile: File) {
+    val deletedPath = "$RECYCLE_BIN${internalFile.path.removePrefix(recycleBinPath)}"
     val deletedTS = System.currentTimeMillis()
     if (mediaDB.updateDeleted(deletedPath, deletedTS, path) > 0) {
         return
@@ -1109,7 +1109,7 @@ fun Context.markMediumAsDeleted(path: String) {
 
     // media opened from another app might not be in the database yet, the bin would never show it
     // files on OTG storage cannot be read directly, use the copy in the bin then
-    val file = File(path).takeIf { it.exists() } ?: File(recycleBinPath, path)
+    val file = File(path).takeIf { it.exists() } ?: internalFile
     val lastModified = file.lastModified()
     val type = path.getMediaType()
     val medium = Medium(
