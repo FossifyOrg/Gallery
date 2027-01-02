@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- Fixed permanent loss of files when deleting folders together with the recycle bin ([#1189])
 
 ## [1.14.3] - 2026-11-18
 ### Changed
@@ -360,3 +362,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [1.1.0]: https://github.com/FossifyOrg/Gallery/compare/1.0.2...1.1.0
 [1.0.2]: https://github.com/FossifyOrg/Gallery/compare/1.0.1...1.0.2
 [1.0.1]: https://github.com/FossifyOrg/Gallery/releases/tag/1.0.1
+[#1189]: https://github.com/FossifyOrg/Gallery/issues/1189

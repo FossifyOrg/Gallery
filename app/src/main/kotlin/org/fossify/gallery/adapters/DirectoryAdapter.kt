@@ -413,11 +413,12 @@ class DirectoryAdapter(
         }
     }
 
-    private fun emptyRecycleBin() {
+    private fun emptyRecycleBin(callback: (() -> Unit)? = null) {
         activity.handleLockedFolderOpening(RECYCLE_BIN) { success ->
             if (success) {
                 activity.emptyTheRecycleBin {
                     listener?.refreshItems()
+                    callback?.invoke()
                 }
             }
         }
@@ -710,11 +711,12 @@ class DirectoryAdapter(
                     return@handleSAFDialogSdk30
                 }
 
-                var foldersToDelete = ArrayList<File>(selectedKeys.size)
+                val foldersToDelete = ArrayList<File>(selectedKeys.size)
+                var shouldEmptyRecycleBin = false
                 selectedDirs.forEach {
                     if (it.areFavorites() || it.isRecycleBin()) {
                         if (it.isRecycleBin()) {
-                            tryEmptyRecycleBin(false)
+                            shouldEmptyRecycleBin = true
                         } else {
                             ensureBackgroundThread {
                                 activity.mediaDB.clearFavorites()
@@ -731,10 +733,23 @@ class DirectoryAdapter(
                     }
                 }
 
-                handleLockedFolderOpeningForFolders(foldersToDelete.map { it.absolutePath }) {
-                    listener?.deleteFolders(it.map { File(it) }.toMutableList() as ArrayList<File>)
+                if (shouldEmptyRecycleBin) {
+                    // wait for the bin to be emptied, the folders might be moved there next
+                    emptyRecycleBin {
+                        activity.runOnUiThread {
+                            deleteUnlockedFolders(foldersToDelete)
+                        }
+                    }
+                } else {
+                    deleteUnlockedFolders(foldersToDelete)
                 }
             }
+        }
+    }
+
+    private fun deleteUnlockedFolders(folders: List<File>) {
+        handleLockedFolderOpeningForFolders(folders.map { it.absolutePath }) {
+            listener?.deleteFolders(it.map { File(it) }.toMutableList() as ArrayList<File>)
         }
     }
 

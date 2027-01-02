@@ -343,62 +343,68 @@ fun BaseSimpleActivity.tryDeleteFileDirItem(
     }
 }
 
+// emptying the bin while files are being moved into it would delete them permanently
+private val recycleBinLock = Any()
+
 fun BaseSimpleActivity.movePathsInRecycleBin(paths: ArrayList<String>, callback: ((wasSuccess: Boolean) -> Unit)?) {
     ensureBackgroundThread {
         var pathsCnt = paths.size
         val OTGPath = config.OTGPath
 
-        for (source in paths) {
-            if (OTGPath.isNotEmpty() && source.startsWith(OTGPath)) {
-                var inputStream: InputStream? = null
-                var out: OutputStream? = null
-                try {
-                    val destination = "$recycleBinPath/$source"
-                    val fileDocument = getSomeDocumentFile(source)
-                    inputStream = applicationContext.contentResolver.openInputStream(fileDocument?.uri!!)
-                    out = getFileOutputStreamSync(destination, source.getMimeType())
+        synchronized(recycleBinLock) {
+            for (source in paths) {
+                if (OTGPath.isNotEmpty() && source.startsWith(OTGPath)) {
+                    var inputStream: InputStream? = null
+                    var out: OutputStream? = null
+                    try {
+                        val destination = "$recycleBinPath/$source"
+                        val fileDocument = getSomeDocumentFile(source)
+                        inputStream = applicationContext.contentResolver.openInputStream(fileDocument?.uri!!)
+                        out = getFileOutputStreamSync(destination, source.getMimeType())
 
-                    var copiedSize = 0L
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var bytes = inputStream!!.read(buffer)
-                    while (bytes >= 0) {
-                        out!!.write(buffer, 0, bytes)
-                        copiedSize += bytes
-                        bytes = inputStream.read(buffer)
-                    }
-
-                    out?.flush()
-
-                    if (fileDocument.getItemSize(true) == copiedSize && getDoesFilePathExist(destination)) {
-                        mediaDB.updateDeleted("$RECYCLE_BIN$source", System.currentTimeMillis(), source)
-                        pathsCnt--
-                    }
-                } catch (e: Exception) {
-                    showErrorToast(e)
-                    return@ensureBackgroundThread
-                } finally {
-                    inputStream?.close()
-                    out?.close()
-                }
-            } else {
-                val file = File(source)
-                val internalFile = File(recycleBinPath, source)
-                val lastModified = file.lastModified()
-                try {
-                    if (file.copyRecursively(internalFile, true)) {
-                        mediaDB.updateDeleted("$RECYCLE_BIN$source", System.currentTimeMillis(), source)
-                        pathsCnt--
-
-                        if (config.keepLastModified && lastModified != 0L) {
-                            internalFile.setLastModified(lastModified)
+                        var copiedSize = 0L
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var bytes = inputStream!!.read(buffer)
+                        while (bytes >= 0) {
+                            out!!.write(buffer, 0, bytes)
+                            copiedSize += bytes
+                            bytes = inputStream.read(buffer)
                         }
+
+                        out?.flush()
+
+                        if (fileDocument.getItemSize(true) == copiedSize && getDoesFilePathExist(destination)) {
+                            mediaDB.updateDeleted("$RECYCLE_BIN$source", System.currentTimeMillis(), source)
+                            pathsCnt--
+                        }
+                    } catch (e: Exception) {
+                        showErrorToast(e)
+                        return@ensureBackgroundThread
+                    } finally {
+                        inputStream?.close()
+                        out?.close()
                     }
-                } catch (e: Exception) {
-                    showErrorToast(e)
-                    return@ensureBackgroundThread
+                } else {
+                    val file = File(source)
+                    val internalFile = File(recycleBinPath, source)
+                    val lastModified = file.lastModified()
+                    try {
+                        if (file.copyRecursively(internalFile, true)) {
+                            mediaDB.updateDeleted("$RECYCLE_BIN$source", System.currentTimeMillis(), source)
+                            pathsCnt--
+
+                            if (config.keepLastModified && lastModified != 0L) {
+                                internalFile.setLastModified(lastModified)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        showErrorToast(e)
+                        return@ensureBackgroundThread
+                    }
                 }
             }
         }
+
         callback?.invoke(pathsCnt == 0)
     }
 }
@@ -488,9 +494,12 @@ fun BaseSimpleActivity.restoreRecycleBinPaths(paths: ArrayList<String>, callback
 fun BaseSimpleActivity.emptyTheRecycleBin(callback: (() -> Unit)? = null) {
     ensureBackgroundThread {
         try {
-            recycleBin.deleteRecursively()
-            mediaDB.clearRecycleBin()
-            directoryDB.deleteRecycleBin()
+            synchronized(recycleBinLock) {
+                recycleBin.deleteRecursively()
+                mediaDB.clearRecycleBin()
+                directoryDB.deleteRecycleBin()
+            }
+
             toast(org.fossify.commons.R.string.recycle_bin_emptied)
             callback?.invoke()
         } catch (e: Exception) {
