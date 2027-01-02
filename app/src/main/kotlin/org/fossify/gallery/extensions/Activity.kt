@@ -374,7 +374,7 @@ fun BaseSimpleActivity.movePathsInRecycleBin(paths: ArrayList<String>, callback:
                         out?.flush()
 
                         if (fileDocument.getItemSize(true) == copiedSize && getDoesFilePathExist(destination)) {
-                            mediaDB.updateDeleted("$RECYCLE_BIN$source", System.currentTimeMillis(), source)
+                            markMediumAsDeleted(source)
                             pathsCnt--
                         }
                     } catch (e: Exception) {
@@ -390,7 +390,7 @@ fun BaseSimpleActivity.movePathsInRecycleBin(paths: ArrayList<String>, callback:
                     val lastModified = file.lastModified()
                     try {
                         if (file.copyRecursively(internalFile, true)) {
-                            mediaDB.updateDeleted("$RECYCLE_BIN$source", System.currentTimeMillis(), source)
+                            markMediumAsDeleted(source)
                             pathsCnt--
 
                             if (config.keepLastModified && lastModified != 0L) {
