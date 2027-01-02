@@ -469,8 +469,10 @@ fun BaseSimpleActivity.restoreRecycleBinPaths(paths: ArrayList<String>, callback
 
             var inputStream: InputStream? = null
             var out: OutputStream? = null
+            var isIncomplete = false
             try {
                 out = getFileOutputStreamSync(destination, source.getMimeType())
+                isIncomplete = out != null
                 inputStream = getFileInputStreamSync(source)
 
                 var copiedSize = 0L
@@ -483,6 +485,10 @@ fun BaseSimpleActivity.restoreRecycleBinPaths(paths: ArrayList<String>, callback
                 }
 
                 out?.flush()
+                // Android accepts more data than there is room for, only syncing tells if it was really saved
+                (out as? FileOutputStream)?.fd?.sync()
+                out?.close()
+                isIncomplete = false
 
                 if (File(source).length() == copiedSize) {
                     mediaDB.updateDeleted(destination.removePrefix(recycleBinPath), 0, "$RECYCLE_BIN${source.removePrefix(recycleBinPath)}")
@@ -496,7 +502,11 @@ fun BaseSimpleActivity.restoreRecycleBinPaths(paths: ArrayList<String>, callback
                 showErrorToast(e)
             } finally {
                 inputStream?.close()
-                out?.close()
+                runCatching { out?.close() }
+                if (isIncomplete) {
+                    val incompleteFile = FileDirItem(destination, destination.getFilenameFromPath())
+                    deleteFileBg(incompleteFile, isDeletingMultipleFiles = true)
+                }
             }
         }
 
