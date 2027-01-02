@@ -2,8 +2,19 @@ package org.fossify.gallery.extensions
 
 import android.os.Environment
 import org.fossify.commons.extensions.isExternalStorageManager
+import org.fossify.commons.extensions.isGif
+import org.fossify.commons.extensions.isPortrait
+import org.fossify.commons.extensions.isRawFast
+import org.fossify.commons.extensions.isSvg
+import org.fossify.commons.extensions.isVideoFast
 import org.fossify.commons.helpers.NOMEDIA
 import org.fossify.commons.helpers.isRPlus
+import org.fossify.gallery.helpers.TYPE_GIFS
+import org.fossify.gallery.helpers.TYPE_IMAGES
+import org.fossify.gallery.helpers.TYPE_PORTRAITS
+import org.fossify.gallery.helpers.TYPE_RAWS
+import org.fossify.gallery.helpers.TYPE_SVGS
+import org.fossify.gallery.helpers.TYPE_VIDEOS
 import java.io.File
 import java.io.IOException
 import java.util.Locale
@@ -106,4 +117,15 @@ fun String.isThisOrParentFolderHidden(): Boolean {
         }
     }
     return false
+}
+
+fun String.getMediaType(): Int {
+    return when {
+        isVideoFast() -> TYPE_VIDEOS
+        isGif() -> TYPE_GIFS
+        isSvg() -> TYPE_SVGS
+        isRawFast() -> TYPE_RAWS
+        isPortrait() -> TYPE_PORTRAITS
+        else -> TYPE_IMAGES
+    }
 }

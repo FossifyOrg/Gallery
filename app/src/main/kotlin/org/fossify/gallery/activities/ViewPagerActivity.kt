@@ -66,12 +66,8 @@ import org.fossify.commons.extensions.hideKeyboard
 import org.fossify.commons.extensions.internalStoragePath
 import org.fossify.commons.extensions.isAStorageRootFolder
 import org.fossify.commons.extensions.isExternalStorageManager
-import org.fossify.commons.extensions.isGif
 import org.fossify.commons.extensions.isMediaFile
 import org.fossify.commons.extensions.isPortrait
-import org.fossify.commons.extensions.isRawFast
-import org.fossify.commons.extensions.isSvg
-import org.fossify.commons.extensions.isVideoFast
 import org.fossify.commons.extensions.needsStupidWritePermissions
 import org.fossify.commons.extensions.onGlobalLayout
 import org.fossify.commons.extensions.recycleBinPath
@@ -104,6 +100,7 @@ import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.favoritesDB
 import org.fossify.gallery.extensions.fixDateTaken
 import org.fossify.gallery.extensions.getFavoritePaths
+import org.fossify.gallery.extensions.getMediaType
 import org.fossify.gallery.extensions.getShortcutImage
 import org.fossify.gallery.extensions.handleMediaManagementPrompt
 import org.fossify.gallery.extensions.hideSystemUI
@@ -171,11 +168,6 @@ import org.fossify.gallery.helpers.SLIDESHOW_DEFAULT_INTERVAL
 import org.fossify.gallery.helpers.SLIDESHOW_FADE_DURATION
 import org.fossify.gallery.helpers.SLIDESHOW_SLIDE_DURATION
 import org.fossify.gallery.helpers.SLIDESHOW_START_ON_ENTER
-import org.fossify.gallery.helpers.TYPE_GIFS
-import org.fossify.gallery.helpers.TYPE_IMAGES
-import org.fossify.gallery.helpers.TYPE_PORTRAITS
-import org.fossify.gallery.helpers.TYPE_RAWS
-import org.fossify.gallery.helpers.TYPE_SVGS
 import org.fossify.gallery.helpers.TYPE_VIDEOS
 import org.fossify.gallery.helpers.getPermissionToRequest
 import org.fossify.gallery.models.Medium
@@ -504,7 +496,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         if (mMediaFiles.isEmpty() && mPath.isNotEmpty() && mDirectory != FAVORITES) {
             val filename = mPath.getFilenameFromPath()
             val folder = mPath.getParentPath()
-            val type = getTypeFromPath(mPath)
+            val type = mPath.getMediaType()
             val medium = Medium(null, filename, mPath, folder, 0, 0, 0, type, 0, false, 0L, 0L)
             mMediaFiles.add(medium)
             gotMedia(mMediaFiles as ArrayList<ThumbnailItem>, refetchViewPagerPosition = true)
@@ -534,7 +526,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 if (mediaDB.getMediaFromPath(mPath).isEmpty()) {
                     val filename = mPath.getFilenameFromPath()
                     val parent = mPath.getParentPath()
-                    val type = getTypeFromPath(mPath)
+                    val type = mPath.getMediaType()
                     val isFavorite = favoritesDB.isFavorite(mPath)
                     val duration = if (type == TYPE_VIDEOS) getDuration(mPath) ?: 0 else 0
                     val ts = System.currentTimeMillis()
@@ -542,17 +534,6 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                     mediaDB.insert(medium)
                 }
             }
-        }
-    }
-
-    private fun getTypeFromPath(path: String): Int {
-        return when {
-            path.isVideoFast() -> TYPE_VIDEOS
-            path.isGif() -> TYPE_GIFS
-            path.isSvg() -> TYPE_SVGS
-            path.isRawFast() -> TYPE_RAWS
-            path.isPortrait() -> TYPE_PORTRAITS
-            else -> TYPE_IMAGES
         }
     }
 

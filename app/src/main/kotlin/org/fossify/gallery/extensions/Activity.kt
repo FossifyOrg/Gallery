@@ -343,64 +343,89 @@ fun BaseSimpleActivity.tryDeleteFileDirItem(
     }
 }
 
+// emptying the bin while files are being moved into it would delete them permanently
+private val recycleBinLock = Any()
+
 fun BaseSimpleActivity.movePathsInRecycleBin(paths: ArrayList<String>, callback: ((wasSuccess: Boolean) -> Unit)?) {
     ensureBackgroundThread {
         var pathsCnt = paths.size
         val OTGPath = config.OTGPath
 
-        for (source in paths) {
-            if (OTGPath.isNotEmpty() && source.startsWith(OTGPath)) {
-                var inputStream: InputStream? = null
-                var out: OutputStream? = null
-                try {
-                    val destination = "$recycleBinPath/$source"
-                    val fileDocument = getSomeDocumentFile(source)
-                    inputStream = applicationContext.contentResolver.openInputStream(fileDocument?.uri!!)
-                    out = getFileOutputStreamSync(destination, source.getMimeType())
+        synchronized(recycleBinLock) {
+            for (source in paths) {
+                if (OTGPath.isNotEmpty() && source.startsWith(OTGPath)) {
+                    var inputStream: InputStream? = null
+                    var out: OutputStream? = null
+                    val internalFile = getRecycleBinFile(source)
+                    var isCopied = false
+                    try {
+                        val destination = internalFile.path
+                        val fileDocument = getSomeDocumentFile(source)
+                        inputStream = applicationContext.contentResolver.openInputStream(fileDocument?.uri!!)
+                        out = getFileOutputStreamSync(destination, source.getMimeType())
 
-                    var copiedSize = 0L
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var bytes = inputStream!!.read(buffer)
-                    while (bytes >= 0) {
-                        out!!.write(buffer, 0, bytes)
-                        copiedSize += bytes
-                        bytes = inputStream.read(buffer)
-                    }
+                        var copiedSize = 0L
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var bytes = inputStream!!.read(buffer)
+                        while (bytes >= 0) {
+                            out!!.write(buffer, 0, bytes)
+                            copiedSize += bytes
+                            bytes = inputStream.read(buffer)
+                        }
 
-                    out?.flush()
+                        out?.flush()
 
-                    if (fileDocument.getItemSize(true) == copiedSize && getDoesFilePathExist(destination)) {
-                        mediaDB.updateDeleted("$RECYCLE_BIN$source", System.currentTimeMillis(), source)
-                        pathsCnt--
-                    }
-                } catch (e: Exception) {
-                    showErrorToast(e)
-                    return@ensureBackgroundThread
-                } finally {
-                    inputStream?.close()
-                    out?.close()
-                }
-            } else {
-                val file = File(source)
-                val internalFile = File(recycleBinPath, source)
-                val lastModified = file.lastModified()
-                try {
-                    if (file.copyRecursively(internalFile, true)) {
-                        mediaDB.updateDeleted("$RECYCLE_BIN$source", System.currentTimeMillis(), source)
-                        pathsCnt--
-
-                        if (config.keepLastModified && lastModified != 0L) {
-                            internalFile.setLastModified(lastModified)
+                        if (fileDocument.getItemSize(true) == copiedSize && getDoesFilePathExist(destination)) {
+                            isCopied = true
+                            markMediumAsDeleted(source, internalFile)
+                            pathsCnt--
+                        }
+                    } catch (e: Exception) {
+                        showErrorToast(e)
+                        return@ensureBackgroundThread
+                    } finally {
+                        inputStream?.close()
+                        out?.close()
+                        if (!isCopied) {
+                            internalFile.delete()
                         }
                     }
-                } catch (e: Exception) {
-                    showErrorToast(e)
-                    return@ensureBackgroundThread
+                } else {
+                    val file = File(source)
+                    val internalFile = getRecycleBinFile(source)
+                    val lastModified = file.lastModified()
+                    try {
+                        if (file.copyRecursively(internalFile, true)) {
+                            markMediumAsDeleted(source, internalFile)
+                            pathsCnt--
+
+                            if (config.keepLastModified && lastModified != 0L) {
+                                internalFile.setLastModified(lastModified)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        internalFile.delete()
+                        showErrorToast(e)
+                        return@ensureBackgroundThread
+                    }
                 }
             }
         }
+
         callback?.invoke(pathsCnt == 0)
     }
+}
+
+// the bin might already show a different file that had the same path
+private fun BaseSimpleActivity.getRecycleBinFile(path: String): File {
+    val file = File(recycleBinPath, path)
+    if (!mediaDB.isInRecycleBin("$RECYCLE_BIN$path")) {
+        return file
+    }
+
+    val digest = File(path).sha256()
+    val isSameFile = digest != null && digest == file.sha256()
+    return if (isSameFile) file else getAlternativeFile(file)
 }
 
 fun BaseSimpleActivity.restoreRecycleBinPath(path: String, callback: () -> Unit) {
@@ -444,8 +469,10 @@ fun BaseSimpleActivity.restoreRecycleBinPaths(paths: ArrayList<String>, callback
 
             var inputStream: InputStream? = null
             var out: OutputStream? = null
+            var isIncomplete = false
             try {
                 out = getFileOutputStreamSync(destination, source.getMimeType())
+                isIncomplete = out != null
                 inputStream = getFileInputStreamSync(source)
 
                 var copiedSize = 0L
@@ -458,6 +485,10 @@ fun BaseSimpleActivity.restoreRecycleBinPaths(paths: ArrayList<String>, callback
                 }
 
                 out?.flush()
+                // Android accepts more data than there is room for, only syncing tells if it was really saved
+                (out as? FileOutputStream)?.fd?.sync()
+                out?.close()
+                isIncomplete = false
 
                 if (File(source).length() == copiedSize) {
                     mediaDB.updateDeleted(destination.removePrefix(recycleBinPath), 0, "$RECYCLE_BIN${source.removePrefix(recycleBinPath)}")
@@ -471,7 +502,11 @@ fun BaseSimpleActivity.restoreRecycleBinPaths(paths: ArrayList<String>, callback
                 showErrorToast(e)
             } finally {
                 inputStream?.close()
-                out?.close()
+                runCatching { out?.close() }
+                if (isIncomplete) {
+                    val incompleteFile = FileDirItem(destination, destination.getFilenameFromPath())
+                    deleteFileBg(incompleteFile, isDeletingMultipleFiles = true)
+                }
             }
         }
 
@@ -488,9 +523,12 @@ fun BaseSimpleActivity.restoreRecycleBinPaths(paths: ArrayList<String>, callback
 fun BaseSimpleActivity.emptyTheRecycleBin(callback: (() -> Unit)? = null) {
     ensureBackgroundThread {
         try {
-            recycleBin.deleteRecursively()
-            mediaDB.clearRecycleBin()
-            directoryDB.deleteRecycleBin()
+            synchronized(recycleBinLock) {
+                recycleBin.deleteRecursively()
+                mediaDB.clearRecycleBin()
+                directoryDB.deleteRecycleBin()
+            }
+
             toast(org.fossify.commons.R.string.recycle_bin_emptied)
             callback?.invoke()
         } catch (e: Exception) {
